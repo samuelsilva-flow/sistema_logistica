@@ -1,0 +1,29 @@
+name: Code Quality and Security Scan
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "0 1 * * 1" # Runs every Monday at 1 AM UTC
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # Minimum permission required to read code
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Gets full history for the scanner
+
+      - name: Run Gitleaks Secret Scanner
+        uses: zricethezav/gitleaks-action@v2
+        with:
+          config: .gitleaks.toml # Ensure this configuration file exists
+          fail: false # Reports secrets but doesn't fail the job (recommended for audit)

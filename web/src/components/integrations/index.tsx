@@ -1,0 +1,1 @@
+export { ShopifyIntegrationContent } from './ShopifyIntegrationContent';

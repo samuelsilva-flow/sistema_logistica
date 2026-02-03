@@ -1,0 +1,70 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - cd web
+        - echo "Instalando dependências com cache otimizado..."
+        - if [ -f package-lock.json ]; then npm ci --cache .npm --prefer-offline --silent; else npm install --cache .npm --prefer-offline --silent; fi
+        - echo "Copying prisma schema into build folder (if present)..."
+        - if [ -d ../prisma ]; then cp -r ../prisma ./prisma; else echo "../prisma not found, skipping copy"; fi
+        - echo "Running prisma generate (if schema present)..."
+        - if [ -f prisma/schema.prisma ]; then npx prisma generate; else echo "prisma schema not found, skipping prisma generate"; fi
+        - echo "Preparando cache do Next.js..."
+        - rm -rf .next/cache/* || true
+        - export NEXT_TELEMETRY_DISABLED=1
+        - export NODE_OPTIONS="--max-old-space-size=4096"
+    build:
+      commands:
+        - echo "Iniciando build otimizado..."
+        - npm run build
+        - echo "Analisando bundle (opcional)..."
+        - npx next-bundle-analyzer .next/analyze/ || true
+        - echo "Verificando artefatos de build..."
+        - if [ -f .next/BUILD_ID ] || [ -f .next/standalone/server.js ]; then echo "✅ Build concluído"; else echo "❌ BUILD_ID ou server.js não encontrado"; ls -la .next || true; exit 1; fi
+    postBuild:
+      commands:
+        - echo "Listando artefatos para debug:"
+        - echo "-> .next:"
+        - ls -la .next || true
+        - echo "-> .next/standalone:"
+        - ls -la .next/standalone || true
+        - echo "-> .next/server:"
+        - ls -la .next/server || true
+        - echo "Preparando artefatos para Amplify (copiando standalone para _amplify_artifact_root)..."
+        - rm -rf _amplify_artifact_root || true
+        - mkdir -p _amplify_artifact_root
+        - echo "-> copiando .next/standalone -> _amplify_artifact_root/"
+        - cp -r .next/standalone/* _amplify_artifact_root/ || true
+        - echo "-> copiando .next (manifests/server) -> _amplify_artifact_root/.next/"
+        - cp -r .next _amplify_artifact_root/ || true
+        - echo "-> conteúdo de _amplify_artifact_root:"
+        - ls -la _amplify_artifact_root || true
+        - ls -la _amplify_artifact_root/.next || true
+  artifacts:
+    # publicar pasta preparada para Amplify — copiamos standalone + .next para aqui
+    # Isso garante que `server.js` e `.next` (manifests) estejam no pacote raiz
+    baseDirectory: web/_amplify_artifact_root
+    files:
+      - "**/*"
+  cache:
+    paths:
+      - web/.next/cache/**/*
+      - web/node_modules/.cache/**/*
+      - web/.npm/**/*
+      - web/node_modules/**/*
+
+env:
+  variables:
+    NEXT_TELEMETRY_DISABLED: "1"
+    NODE_ENV: "production"
+    CI: "false"
+    NODE_OPTIONS: "--max-old-space-size=4096"
+    NEXT_DISABLE_SOURCEMAPS: "true"
+    NEXT_IGNORE_ESLINT: "true"
+
+customHeaders:
+  - pattern: "_next/static/**/*"
+    headers:
+      - key: "Cache-Control"
+        value: "public, max-age=31536000, immutable"
